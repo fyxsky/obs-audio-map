@@ -11,9 +11,12 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPalette>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShowEvent>
+#include <QStyle>
+#include <QStyleOption>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -237,7 +240,7 @@ QVector<CheckItem> runChecks(const QVector<AudioSourceEntry> &sources)
 		const double db = s.volAmp > 0.00001 ? 20.0 * std::log10(s.volAmp) : -999.0;
 
 		if (s.monitoringType != 0) {
-			checks.push_back({1, QStringLiteral("「%1」开启了 OBS 原生监听").arg(s.name),
+			checks.push_back({1, QStringLiteral("%1 开启了原生监听").arg(s.name),
 					  QStringLiteral("建议在高级音频属性中关闭监听，避免延迟与双重人声。")});
 		}
 
@@ -249,36 +252,36 @@ QVector<CheckItem> runChecks(const QVector<AudioSourceEntry> &sources)
 			targetCounts[key] = targetCounts.value(key, 0) + 1;
 
 			if (am.linked && db > -900.0 && std::fabs(db) > 0.5) {
-				checks.push_back({1, QStringLiteral("「%1」监听音量已联动源音量").arg(s.name),
+				checks.push_back({1, QStringLiteral("%1 监听已联动源音量").arg(s.name),
 						  QStringLiteral("源推子为 %1，会连带拉动监听输出。").arg(s.volDb)});
 			}
 			if (isMic && key.contains(QStringLiteral("ssl"))) {
-				checks.push_back({2, QStringLiteral("「%1」监听滤镜送往 SSL 2").arg(s.name),
+				checks.push_back({2, QStringLiteral("%1 监听送往 SSL 2（重影）").arg(s.name),
 						  QStringLiteral("会与硬件 Monitor Mix 叠音产生延迟重影。")});
 			}
 		}
 
 		for (auto it = targetCounts.constBegin(); it != targetCounts.constEnd(); ++it) {
 			if (it.value() > 1) {
-				checks.push_back({2, QStringLiteral("「%1」存在 %2 个重复监听滤镜").arg(s.name).arg(it.value()),
+				checks.push_back({2, QStringLiteral("%1 有 %2 个重复监听").arg(s.name).arg(it.value()),
 						  QStringLiteral("重复送往同一设备会导致叠音翻倍。")});
 			}
 		}
 
 		if (isMic && !s.muted && db < -15.0) {
-			checks.push_back({1, QStringLiteral("「%1」音量偏低（%2）").arg(s.name, s.volDb),
-					  QStringLiteral("观众端人声可能过小，建议保持在 0.0 dB 附近。")});
+			checks.push_back({1, QStringLiteral("%1 音量偏低").arg(s.name),
+					  QStringLiteral("当前 %1，观众端人声可能过小。").arg(s.volDb)});
 		}
 
 		if (s.tracks.isEmpty() && !s.muted) {
-			checks.push_back({1, QStringLiteral("「%1」未勾选任何音轨").arg(s.name),
+			checks.push_back({1, QStringLiteral("%1 未勾选音轨").arg(s.name),
 					  QStringLiteral("该音频源不会进入推流或录制。")});
 		}
 	}
 
 	if (checks.isEmpty()) {
 		checks.push_back({0, QStringLiteral("全部检查通过"),
-				  QStringLiteral("无回声回路、无重复监听、无原生监听冲突、音量正常。")});
+				  QStringLiteral("无回声、无重复监听、无原生监听冲突、音量正常")});
 	}
 
 	return checks;
@@ -287,7 +290,7 @@ QVector<CheckItem> runChecks(const QVector<AudioSourceEntry> &sources)
 void drawWire(QPainter &p, const QPointF &a, const QPointF &b, const QColor &color, bool dashed)
 {
 	QPainterPath path;
-	const qreal dx = std::max<qreal>(28.0, (b.x() - a.x()) * 0.5);
+	const qreal dx = std::max<qreal>(26.0, (b.x() - a.x()) * 0.5);
 	path.moveTo(a);
 	path.cubicTo(a.x() + dx, a.y(), b.x() - dx, b.y(), b.x(), b.y());
 	QPen pen(color, dashed ? 1.5 : 2.2);
@@ -307,27 +310,27 @@ void drawWire(QPainter &p, const QPointF &a, const QPointF &b, const QColor &col
 AudioMapCanvas::AudioMapCanvas(QWidget *parent) : QWidget(parent)
 {
 	setAttribute(Qt::WA_StyledBackground, false);
-	setMinimumWidth(680);
+	setMinimumWidth(620);
 }
 
-void AudioMapCanvas::setData(const QVector<AudioSourceEntry> &sources, const QVector<CheckItem> &checks)
+void AudioMapCanvas::setSources(const QVector<AudioSourceEntry> &sources)
 {
 	m_sources = sources;
-	m_checks = checks;
 	setMinimumHeight(computeRequiredHeight());
 	update();
 }
 
 int AudioMapCanvas::computeRequiredHeight() const
 {
-	const int checkRows = static_cast<int>(m_checks.size()) * 44 + 12;
 	int routeRows = 0;
 	for (const auto &s : m_sources) {
-		int branches = (s.tracks.isEmpty() ? 0 : 1) + static_cast<int>(s.monitors.size());
+		const bool hasNativeMon = (s.monitoringType != 0);
+		const bool monOnly = (s.monitoringType == 1);
+		const bool showTrack = !s.tracks.isEmpty() && !monOnly;
+		int branches = (showTrack ? 1 : 0) + (hasNativeMon ? 1 : 0) + static_cast<int>(s.monitors.size());
 		routeRows += std::max(1, branches);
 	}
-	const int graphHeight = 40 + std::max(1, routeRows) * 58 + 20;
-	return std::max(220, checkRows + graphHeight);
+	return std::max(130, 28 + std::max(1, routeRows) * 52 + 8);
 }
 
 void AudioMapCanvas::paintEvent(QPaintEvent *)
@@ -337,14 +340,12 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	p.setRenderHint(QPainter::TextAntialiasing, true);
 
 	const int W = width();
-	const int pad = 10;
+	const int pad = 8;
 
 	const QPalette pal = palette();
 	const QColor winBg = pal.color(QPalette::Window);
 	const bool isDark = winBg.lightness() < 128;
 
-	// Dynamic colors synced directly to active OBS theme palette
-	const QColor cBg(0, 0, 0, 0);
 	QColor cCard = pal.color(QPalette::Base);
 	if (!cCard.isValid() || cCard == winBg)
 		cCard = pal.color(QPalette::Button);
@@ -367,9 +368,6 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	const QColor cPink = cHighlight.lighter(isDark ? 120 : 95);
 	const QColor cYellow = QColor(255, 190, 11);
 	const QColor cMint = QColor(6, 214, 160);
-	const QColor cError = QColor(255, 59, 107);
-
-	p.fillRect(rect(), cBg);
 
 	QFont fTitle = font();
 	fTitle.setPointSize(9);
@@ -379,36 +377,10 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	fBody.setPointSize(8);
 	fBody.setBold(false);
 
-	// 1. Draw health check cards at top
-	int y = pad;
-	for (const auto &ck : m_checks) {
-		QColor accent = ck.level == 2 ? cError : (ck.level == 1 ? cYellow : cMint);
-		QColor fill = accent;
-		fill.setAlpha(isDark ? (ck.level == 0 ? 28 : 38) : (ck.level == 0 ? 26 : 34));
-		QColor border = accent;
-		border.setAlpha(170);
+	int y = 2;
 
-		QRectF card(pad, y, W - pad * 2, 36);
-		p.setBrush(fill);
-		p.setPen(QPen(border, 1.0));
-		p.drawRoundedRect(card, 8, 8);
-
-		p.setFont(fTitle);
-		p.setPen(isDark ? accent.lighter(120) : accent.darker(130));
-		p.drawText(QRectF(card.left() + 10, card.top() + 3, card.width() - 20, 16), Qt::AlignLeft | Qt::AlignVCenter,
-			   ck.title);
-
-		p.setFont(fBody);
-		p.setPen(cMuted);
-		p.drawText(QRectF(card.left() + 10, card.top() + 18, card.width() - 20, 16), Qt::AlignLeft | Qt::AlignVCenter,
-			   ck.detail);
-		y += 42;
-	}
-
-	y += 8;
-
-	// 2. Column headers
-	const int gap = 24;
+	// Column headers
+	const int gap = 22;
 	const qreal avail = std::max<qreal>(400.0, W - pad * 2 - gap * 3);
 	const qreal colW = avail / 4.0;
 	const qreal colX[4] = {
@@ -448,7 +420,6 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 		p.setPen(QPen(bdr, 1.0));
 		p.drawRoundedRect(r, 8, 8);
 
-		// Left accent bar
 		p.setBrush(accent);
 		p.setPen(Qt::NoPen);
 		p.drawRoundedRect(QRectF(r.left() + 1, r.top() + 5, 3, r.height() - 10), 1.5, 1.5);
@@ -459,21 +430,20 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 
 		p.setFont(fTitle);
 		p.setPen(cText);
-		p.drawText(QRectF(r.left() + 10, r.top() + 5, textW, 17), Qt::AlignLeft | Qt::AlignVCenter,
+		p.drawText(QRectF(r.left() + 10, r.top() + 4, textW, 17), Qt::AlignLeft | Qt::AlignVCenter,
 			   fmTitle.elidedText(title, Qt::ElideRight, static_cast<int>(textW)));
 
 		p.setFont(fBody);
 		p.setPen(cMuted);
-		p.drawText(QRectF(r.left() + 10, r.top() + 23, textW, 16), Qt::AlignLeft | Qt::AlignVCenter,
+		p.drawText(QRectF(r.left() + 10, r.top() + 22, textW, 16), Qt::AlignLeft | Qt::AlignVCenter,
 			   fmBody.elidedText(sub, Qt::ElideRight, static_cast<int>(textW)));
 		p.restore();
 	};
 
-	const int nodeH = 44;
-	const int rowStep = 54;
+	const int nodeH = 42;
+	const int rowStep = 50;
 	int curY = y;
 
-	// Track output node anchors (deduplicated)
 	struct OutNode {
 		QString key;
 		QString title;
@@ -506,8 +476,20 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	};
 	QVector<PendingWire> wires;
 
+	const char *monNameRaw = nullptr;
+	const char *monIdRaw = nullptr;
+	obs_get_audio_monitoring_device(&monNameRaw, &monIdRaw);
+	const QString globalMonDevice = (monNameRaw && monNameRaw[0] != '\0')
+						? QString::fromUtf8(monNameRaw)
+						: ((monIdRaw && monIdRaw[0] != '\0') ? QString::fromUtf8(monIdRaw)
+										     : QStringLiteral("默认监听设备"));
+
 	for (const auto &s : m_sources) {
-		const int branches = std::max(1, (s.tracks.isEmpty() ? 0 : 1) + static_cast<int>(s.monitors.size()));
+		const bool hasNativeMon = (s.monitoringType != 0);
+		const bool monOnly = (s.monitoringType == 1);
+		const bool showTrack = !s.tracks.isEmpty() && !monOnly;
+		const int branches =
+			std::max(1, (showTrack ? 1 : 0) + (hasNativeMon ? 1 : 0) + static_cast<int>(s.monitors.size()));
 		const int groupH = branches * rowStep - (rowStep - nodeH);
 		const qreal midY = curY + (groupH - nodeH) / 2.0;
 
@@ -519,7 +501,8 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 		QStringList trkStr;
 		for (int t : s.tracks)
 			trkStr.push_back(QString::number(t));
-		QString srcSub = s.volDb + (s.muted ? QStringLiteral(" · 已静音") : QStringLiteral(" · 开启")) +
+		// No dB value in mixer source node
+		QString srcSub = (s.muted ? QStringLiteral("已静音") : QStringLiteral("开启")) +
 				 QStringLiteral(" · 轨 ") + (trkStr.isEmpty() ? QStringLiteral("无") : trkStr.join(','));
 		drawNode(srcRect, s.name, srcSub, cViolet, s.muted);
 
@@ -527,16 +510,32 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 				 QPointF(srcRect.left(), srcRect.center().y()), cBlue, s.muted});
 
 		int branchY = curY;
-		if (!s.tracks.isEmpty()) {
+		if (showTrack) {
 			QRectF fltRect(colX[2], branchY, colW, nodeH);
-			QRectF outRect = getOrAddOut(QStringLiteral("__obs_tracks__"), QStringLiteral("OBS 推流 / 录制"),
-						     QStringLiteral("观众与录像音轨"), cMint);
+			QRectF outRect = getOrAddOut(QStringLiteral("__obs_tracks__"),
+						     QStringLiteral("推流/录像/监听"),
+						     QStringLiteral("观众/录像音轨/监听音轨"), cMint);
+			// No dB value in route node
 			drawNode(fltRect, QStringLiteral("主混音 → 音轨"),
-				 s.volDb + QStringLiteral(" · 轨 ") + trkStr.join(','), cViolet, s.muted);
+				 QStringLiteral("轨 ") + trkStr.join(','), cViolet, s.muted);
 			wires.push_back({QPointF(srcRect.right(), srcRect.center().y()),
 					 QPointF(fltRect.left(), fltRect.center().y()), cViolet, s.muted});
 			wires.push_back({QPointF(fltRect.right(), fltRect.center().y()),
 					 QPointF(outRect.left(), outRect.center().y()), cMint, s.muted});
+			branchY += rowStep;
+		}
+
+		if (hasNativeMon) {
+			QRectF fltRect(colX[2], branchY, colW, nodeH);
+			QRectF outRect = getOrAddOut(QStringLiteral("dev:") + globalMonDevice, globalMonDevice,
+						     QStringLiteral("OBS 原生监听设备"), cYellow);
+			QString modeStr = monOnly ? QStringLiteral("仅监听（静音输出）")
+						  : QStringLiteral("监听并输出");
+			drawNode(fltRect, QStringLiteral("原生监听"), modeStr, cYellow, s.muted);
+			wires.push_back({QPointF(srcRect.right(), srcRect.center().y()),
+					 QPointF(fltRect.left(), fltRect.center().y()), cYellow, s.muted});
+			wires.push_back({QPointF(fltRect.right(), fltRect.center().y()),
+					 QPointF(outRect.left(), outRect.center().y()), cYellow, s.muted});
 			branchY += rowStep;
 		}
 
@@ -546,13 +545,14 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 			QColor wireCol = isVirtual ? cYellow : cPink;
 			QRectF fltRect(colX[2], branchY, colW, nodeH);
 			QRectF outRect = getOrAddOut(QStringLiteral("dev:") + am.device, am.device,
-						     isVirtual ? QStringLiteral("虚拟声卡 / 腾讯会议")
-							       : QStringLiteral("物理设备 / 监听"),
+						     isVirtual ? QStringLiteral("虚拟声卡/其他应用")
+							       : QStringLiteral("物理设备/监听"),
 						     wireCol);
-			QString sub = QStringLiteral("%1% (%2) · %3")
-					      .arg(am.volPct, 0, 'f', 1)
-					      .arg(am.volDb, am.linked ? QStringLiteral("已联动") : QStringLiteral("独立"));
-			drawNode(fltRect, QStringLiteral("Audio Monitor · ") + am.name, sub, cPink, off);
+			// No dB value and direct Chinese filter name only
+			QString sub = (am.enabled ? QStringLiteral("启用") : QStringLiteral("停用")) +
+				      QStringLiteral(" · ") +
+				      (am.linked ? QStringLiteral("已联动") : QStringLiteral("独立"));
+			drawNode(fltRect, am.name, sub, cPink, off);
 			wires.push_back({QPointF(srcRect.right(), srcRect.center().y()),
 					 QPointF(fltRect.left(), fltRect.center().y()), cPink, off});
 			wires.push_back({QPointF(fltRect.right(), fltRect.center().y()),
@@ -563,12 +563,10 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 		curY += branches * rowStep;
 	}
 
-	// Draw output nodes
 	for (const auto &on : outNodes) {
 		drawNode(on.rect, on.title, on.sub, on.accent, false);
 	}
 
-	// Draw wires underneath? Paint order: redraw nodes after? To keep it ultra-clean, wires draw on top edge-to-edge (exact anchor points don't cross text).
 	for (const auto &w : wires) {
 		drawWire(p, w.a, w.b, w.color, w.dashed);
 	}
@@ -577,19 +575,27 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 AudioMapDock::AudioMapDock(QWidget *parent) : QWidget(parent)
 {
 	setObjectName(QStringLiteral("AudioMapDockWidget"));
+	setAttribute(Qt::WA_StyledBackground, true);
 
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(6, 6, 6, 6);
 	root->setSpacing(6);
 
+	// Single top row: Check Banner + Refresh Button (same height)
 	auto *bar = new QHBoxLayout();
 	bar->setContentsMargins(0, 0, 0, 0);
-	m_statusLabel = new QLabel(QStringLiteral("正在扫描音频路由…"), this);
-	auto *btn = new QPushButton(QStringLiteral("刷新"), this);
-	btn->setFixedHeight(22);
-	connect(btn, &QPushButton::clicked, this, &AudioMapDock::refresh);
-	bar->addWidget(m_statusLabel, 1);
-	bar->addWidget(btn, 0);
+	bar->setSpacing(8);
+
+	m_banner = new QLabel(QStringLiteral("正在检查…"), this);
+	m_banner->setFixedHeight(28);
+	m_banner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+
+	m_refreshBtn = new QPushButton(QStringLiteral("刷新"), this);
+	m_refreshBtn->setFixedHeight(28);
+	connect(m_refreshBtn, &QPushButton::clicked, this, &AudioMapDock::refresh);
+
+	bar->addWidget(m_banner, 1);
+	bar->addWidget(m_refreshBtn, 0);
 	root->addLayout(bar);
 
 	m_scrollArea = new QScrollArea(this);
@@ -610,6 +616,14 @@ AudioMapDock::AudioMapDock(QWidget *parent) : QWidget(parent)
 	refresh();
 }
 
+void AudioMapDock::paintEvent(QPaintEvent *)
+{
+	QStyleOption opt;
+	opt.initFrom(this);
+	QPainter p(this);
+	style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, this);
+}
+
 void AudioMapDock::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
@@ -626,21 +640,51 @@ void AudioMapDock::refresh()
 	const QVector<CheckItem> checks = runChecks(sources);
 	int errs = 0;
 	int warns = 0;
+	int maxLevel = 0;
+	QString firstTitle;
+	QStringList tooltipLines;
 	for (const auto &ck : checks) {
 		if (ck.level == 2)
 			++errs;
 		else if (ck.level == 1)
 			++warns;
+		if (ck.level > maxLevel) {
+			maxLevel = ck.level;
+			firstTitle = ck.title;
+		}
+		tooltipLines.push_back(ck.title + QStringLiteral("：") + ck.detail);
 	}
 
-	if (errs > 0)
-		m_statusLabel->setText(QStringLiteral("发现 %1 项严重风险 · %2 个音频源").arg(errs).arg(sources.size()));
-	else if (warns > 0)
-		m_statusLabel->setText(QStringLiteral("发现 %1 项提醒 · %2 个音频源").arg(warns).arg(sources.size()));
-	else
-		m_statusLabel->setText(QStringLiteral("全部正常 · %1 个音频源").arg(sources.size()));
+	QString summary;
+	QString accentHex;
+	QString bgRgba;
+	if (maxLevel == 2) {
+		accentHex = QStringLiteral("#FF5CA1");
+		bgRgba = QStringLiteral("rgba(255, 0, 110, 34)");
+		summary = errs == 1 ? firstTitle
+				    : QStringLiteral("%1 项风险 · %2").arg(errs).arg(firstTitle);
+	} else if (maxLevel == 1) {
+		accentHex = QStringLiteral("#FFD147");
+		bgRgba = QStringLiteral("rgba(255, 190, 11, 30)");
+		summary = warns == 1 ? firstTitle
+				     : QStringLiteral("%1 项提醒 · %2").arg(warns).arg(firstTitle);
+	} else {
+		accentHex = QStringLiteral("#06D6A0");
+		bgRgba = QStringLiteral("rgba(6, 214, 160, 26)");
+		summary = QStringLiteral("全部检查通过 · 无回声 / 无重复监听 / 音量正常");
+	}
 
-	m_canvas->setData(sources, checks);
+	m_banner->setStyleSheet(
+		QStringLiteral("QLabel { background: %1; border: 1px solid %2; border-radius: 8px; "
+			       "padding: 0px 10px; color: %2; font-weight: 600; font-size: 9pt; }")
+			.arg(bgRgba, accentHex));
+	m_banner->setToolTip(tooltipLines.join('\n'));
+
+	QFontMetrics fm(m_banner->font());
+	const int maxTextW = std::max(80, m_banner->width() - 24);
+	m_banner->setText(fm.elidedText(summary, Qt::ElideRight, maxTextW));
+
+	m_canvas->setSources(sources);
 }
 
 extern "C" void audio_map_init_dock(void)

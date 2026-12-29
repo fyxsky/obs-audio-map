@@ -6,9 +6,9 @@
 #include <QWidget>
 
 class QLabel;
+class QPushButton;
 class QScrollArea;
 class QTimer;
-class QVBoxLayout;
 
 struct AudioMonitorEntry {
 	QString name;
@@ -44,14 +44,13 @@ class AudioMapCanvas : public QWidget {
 
 public:
 	explicit AudioMapCanvas(QWidget *parent = nullptr);
-	void setData(const QVector<AudioSourceEntry> &sources, const QVector<CheckItem> &checks);
+	void setSources(const QVector<AudioSourceEntry> &sources);
 
 protected:
 	void paintEvent(QPaintEvent *event) override;
 
 private:
 	QVector<AudioSourceEntry> m_sources;
-	QVector<CheckItem> m_checks;
 	int computeRequiredHeight() const;
 };
 
@@ -67,9 +66,11 @@ public slots:
 
 protected:
 	void showEvent(QShowEvent *event) override;
+	void paintEvent(QPaintEvent *event) override;
 
 private:
-	QLabel *m_statusLabel = nullptr;
+	QLabel *m_banner = nullptr;
+	QPushButton *m_refreshBtn = nullptr;
 	QScrollArea *m_scrollArea = nullptr;
 	AudioMapCanvas *m_canvas = nullptr;
 	QTimer *m_timer = nullptr;
