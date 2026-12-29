@@ -320,10 +320,10 @@ void AudioMapCanvas::setData(const QVector<AudioSourceEntry> &sources, const QVe
 
 int AudioMapCanvas::computeRequiredHeight() const
 {
-	const int checkRows = m_checks.size() * 44 + 12;
+	const int checkRows = static_cast<int>(m_checks.size()) * 44 + 12;
 	int routeRows = 0;
 	for (const auto &s : m_sources) {
-		int branches = (s.tracks.isEmpty() ? 0 : 1) + s.monitors.size();
+		int branches = (s.tracks.isEmpty() ? 0 : 1) + static_cast<int>(s.monitors.size());
 		routeRows += std::max(1, branches);
 	}
 	const int graphHeight = 40 + std::max(1, routeRows) * 58 + 20;
@@ -507,7 +507,7 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	QVector<PendingWire> wires;
 
 	for (const auto &s : m_sources) {
-		const int branches = std::max(1, (s.tracks.isEmpty() ? 0 : 1) + s.monitors.size());
+		const int branches = std::max(1, (s.tracks.isEmpty() ? 0 : 1) + static_cast<int>(s.monitors.size()));
 		const int groupH = branches * rowStep - (rowStep - nodeH);
 		const qreal midY = curY + (groupH - nodeH) / 2.0;
 

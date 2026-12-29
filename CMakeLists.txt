@@ -36,6 +36,7 @@ endif()
 
 if(OS_WINDOWS)
   target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE advapi32)
+  target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE NOMINMAX)
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
     PRIVATE $<$<C_COMPILER_ID:MSVC>:/utf-8> $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
