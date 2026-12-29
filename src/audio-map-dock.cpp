@@ -310,7 +310,7 @@ void drawWire(QPainter &p, const QPointF &a, const QPointF &b, const QColor &col
 AudioMapCanvas::AudioMapCanvas(QWidget *parent) : QWidget(parent)
 {
 	setAttribute(Qt::WA_StyledBackground, false);
-	setMinimumWidth(620);
+	setMinimumWidth(480);
 }
 
 void AudioMapCanvas::setSources(const QVector<AudioSourceEntry> &sources)
@@ -346,11 +346,9 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 	const QColor winBg = pal.color(QPalette::Window);
 	const bool isDark = winBg.lightness() < 128;
 
-	QColor cCard = pal.color(QPalette::Base);
-	if (!cCard.isValid() || cCard == winBg)
-		cCard = pal.color(QPalette::Button);
-	if (cCard == winBg)
-		cCard = isDark ? winBg.lighter(130) : winBg.darker(106);
+	QColor cCard = pal.color(QPalette::Button);
+	if (!cCard.isValid() || cCard == winBg || cCard.lightness() < 12)
+		cCard = isDark ? QColor(27, 22, 51) : winBg.darker(106);
 	cCard.setAlpha(235);
 
 	const QColor cText = pal.color(QPalette::WindowText);
@@ -381,7 +379,7 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 
 	// Column headers
 	const int gap = 22;
-	const qreal avail = std::max<qreal>(400.0, W - pad * 2 - gap * 3);
+	const qreal avail = std::max<qreal>(320.0, W - pad * 2 - gap * 3);
 	const qreal colW = avail / 4.0;
 	const qreal colX[4] = {
 		static_cast<qreal>(pad),
@@ -415,8 +413,8 @@ void AudioMapCanvas::paintEvent(QPaintEvent *)
 		if (dimmed)
 			p.setOpacity(0.45);
 		p.setBrush(cCard);
-		QColor bdr = cBorder;
-		bdr.setAlpha(140);
+		QColor bdr = accent;
+		bdr.setAlpha(isDark ? 155 : 175);
 		p.setPen(QPen(bdr, 1.0));
 		p.drawRoundedRect(r, 8, 8);
 
